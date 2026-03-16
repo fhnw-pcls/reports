@@ -1,0 +1,94 @@
+= Assessment 02 – Migration Report
+:toc:
+:icons: font
+:source-highlighter: rouge
+
+Author:: Rinor Shala , Janik Henz
+Date:: {docdate}
+Project:: PCLS – Group 08
+Repository:: https://gitlab.fhnw.ch/spd/module/pcls/hs25/hs25-group08/reports
+
+== 1. Source System Overview (AWS ECS / Fargate + DynamoDB)
+
+The original system was deployed on *Amazon Web Services (AWS)* using an Infrastructure-as-Code approach with *Terraform*.
+
+The architecture consisted of three microservices (Connecting-Worlds, Eliza, Roberta), executed serverlessly using ECS *Fargate*, with *AWS Cloud Map* for service discovery and *DynamoDB* as the persistent storage backend.
+
+=== Provisioned Components (Source)
+
+|===
+| Component | Tooling | Description
+
+| **VPC, Subnets, Routing** | Terraform (AWS Provider) | Public subnets with an Internet Gateway enabling external access.
+| **ECS Cluster (Fargate)** | Terraform | Executes the containerized Chatbots and the coordinator (connecting-worlds).
+| **Cloud Map (Service Discovery)** | Terraform | Provides private DNS names: `eliza.pcls`, `roberta.pcls`.
+| **Application Load Balancer (ALB)** | Terraform | Exposes connecting-worlds to the public on Port 80.
+| **Secrets Manager** | Terraform | Stores GitLab Container Registry credentials.
+| **IAM Task Roles & Policies** | Terraform | Grants ECS permission to pull images and write to DynamoDB.
+| **DynamoDB Table** | Terraform | Stores historical chat messages in a scalable NoSQL structure.
+|===
+
+=== Manual Steps (Source)
+
+* Creation of GitLab registry access token.
+* First-time push of container images into GitLab Container Registry.
+* Manual validation of DynamoDB data.
+* Occasional ECS service restarts during development.
+
+=== Architectural Overview (Source System)
+
+.Source system internal architecture (AWS ECS Fargate)
+image::aws_internal.png[width=600,align=center]
+
+.Source system with external components
+image::aws_external.png[width=600,align=center]
+
+
+== 2. Target System Overview (Azure Function Apps + Cosmos DB)
+
+The target system was built on *Microsoft Azure* as Azure Function Apps, each running a
+containerized microservice: Eliza, Roberta, and Connecting-Worlds.
+
+Persistent storage is handled by *Azure Cosmos DB (SQL API)*, replacing AWS DynamoDB.
+
+=== Provisioned Components (Target)
+
+|===
+| Component | Tooling | Description
+
+| **Resource Group** | Bicep | Logical container for all Azure resources.
+| **Azure Function Apps (3x)** | Bicep | One Function App per chatbot, deployed as container-based HTTP triggers.
+| **App Service Plan (Flex Consumption)** | Bicep | Runs the Function Apps with scalable compute.
+| **Cosmos DB Container** | Bicep | Equivalent to the DynamoDB table schema.
+| **Managed Identity** | Bicep | Grants secure, identity-based access to Cosmos DB (no secrets required).
+| **HTTPS Ingress** | Bicep | Public endpoint for the Connecting-Worlds Function App.
+|===
+
+=== Manual Steps (Target)
+
+* Authenticate via Azure CLI (`az login`)
+* Push the container images to Azure Container Registry (ACR)
+* First-time deployment of Function Apps using Terraform
+* Execute the DynamoDB → Cosmos DB migration script
+* Verify custom domain ownership using Route53 TXT record (`asuid.<subdomain>`)
+* Update the CNAME record to point to the Azure Function App hostname
+
+=== Architectural Overview (Target System)
+
+.Target system internal architecture (Azure Function Apps)
+image::fargate_internal.png[width=600,align=center]
+
+.Target system with external components
+image::fargate_external.png[width=600,align=center]
+
+
+
+== 3. Migration Steps Between AWS and Azure
+
+The migration process was performed in multiple dry runs and finalized in a seamless production cut-over.
+
+Further Information can be seen in our   
+https://gitlab.fhnw.ch/spd/module/pcls/hs25/hs25-group08/migration/-/blob/main/README.md?ref_type=heads[Readme Migration].
+
+
+

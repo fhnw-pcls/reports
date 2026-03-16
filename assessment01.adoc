@@ -1,0 +1,108 @@
+= Assessment 01 – Migration Report
+:toc:
+:icons: font
+:source-highlighter: rouge
+
+Author:: Rinor Shala , Janik Henz
+Date:: {docdate}
+Project:: PCLS – Group 08
+Repository:: https://gitlab.fhnw.ch/spd/module/pcls/hs25/hs25-group08/reports
+
+== 1. Source System Overview (SwitchEngine / OpenStack)
+
+The source system was hosted on *SwitchEngine* (OpenStack-based IaaS environment).
+
+The deployment relied on *Ansible* and *Docker Compose* for automation and configuration.  
+Each VM was manually provisioned via Terraform and configured automatically using Ansible.
+
+=== Provisioned Components
+
+|===
+| Component | Tooling | Description
+
+| **Virtual Machine (Debian)** | Terraform (OpenStack Provider) | Provisioned a VM instance (flavor, network, floating IP).
+| **Security Groups** | Terraform | Allowed SSH (22), HTTP (80), HTTPS (443).
+| **Docker & Compose Installation** | Ansible | Installed Docker Engine and Compose plugin.
+| **Application Deployment** | Ansible + Docker Compose | Deployed 3 microservices (Connecting-Worlds, Eliza, Roberta) within a shared Docker network.
+|===
+
+=== Manual Steps
+
+* Upload of SSH public key to OpenStack.
+* Manual configuration of `secrets.yml` and `clouds.yaml` for authentication.
+* Manual provisioning of GitLab access tokens for the private registry.
+
+=== Architectural Overview (Source System)
+
+.System-internal architecture (SwitchEngine)
+image::source-internal.png[width=600, align=center]
+
+.System with external components
+image::source-external.png[width=600, align=center]
+
+
+== 2. Target System Overview (AWS ECS / Fargate)
+
+The target system was migrated to *Amazon Web Services (AWS)* using *Terraform* for complete IaC automation.
+
+All infrastructure components such as network, compute, and service discovery are provisioned automatically.
+
+=== Provisioned Components
+
+|===
+| Component | Tooling | Description
+
+| **VPC, Subnets, Routing** | Terraform (AWS Provider) | Defines network structure with 2 public subnets and Internet Gateway.
+| **Security Groups** | Terraform | Allows inbound HTTP/80, inter-service communication (7070, 9090).
+| **Private DNS Namespace (Service Discovery)** | Terraform | Provides internal DNS (e.g. `eliza.pcls`, `roberta.pcls`).
+| **ECS Cluster & Services** | Terraform | Deploys `connecting-worlds`, `eliza`, and `roberta` containers to Fargate.
+| **Secrets Manager** | Terraform | Stores GitLab registry credentials.
+| **IAM Roles & Policies** | Terraform | Grants ECS access to Secrets Manager and logging.
+| **Application Load Balancer (ALB)** | Terraform | Exposes `connecting-worlds` publicly on Port 80.
+|===
+
+=== Manual Steps
+
+* Creation of the GitLab registry secret (first-time).
+* Upload of Terraform variables (`gl_username`, `gl_token`) via `.tfvars`.
+* Manual trigger of `terraform apply` with pre-built container images.
+
+=== Architectural Overview (Target System)
+
+.System-internal architecture (AWS ECS)
+image::target-internal.png[width=600, align=center]
+
+.System with external components
+image::target-external.png[width=600, align=center]
+
+
+== 3. Migration Steps Between Source Cloud and Target Cloud
+
+The migration process was performed in multiple dry runs and finalized in a seamless production cut-over.
+
+Further Information can be seen in our   
+https://gitlab.fhnw.ch/spd/module/pcls/hs25/hs25-group08/iac-aws/-/blob/main/README.md?ref_type=heads[Readme].
+
+---
+
+== 4. Bonus:
+
+If *Connecting-Worlds* had maintained a state:
+
+|===
+| Data Type | Example | Migration Method
+
+| JSON-based conversation logs | `/var/lib/connecting-worlds/chatlog.json` | Export as file, upload to S3, mount via EFS or download in new container init script.
+| Relational database | `chat_history` schema | Use AWS RDS PostgreSQL, dump & import via `pg_dump` / `pg_restore`.
+| In-memory session data | Redis | Provision AWS Elasticache Redis and update app config.
+|===
+
+Additional Terraform resources would be needed:
+- `aws_s3_bucket` (for backups)
+- `aws_db_instance` (RDS)
+- `aws_efs_file_system` (shared persistent volume)
+
+To ensure seamless migration, a blue-green deployment strategy could be implemented, temporarily running both environments until data sync is confirmed.
+
+---
+
